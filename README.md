@@ -228,6 +228,8 @@ standalone tasks on no project, the tasks nobody is assigned to, and the tasks c
 *None* replaced the old *Unassigned* tick box. The Planning page's Assignee filter offers *None* too. A **Due**
 filter picks *Overdue* (due before today) or *Due in 7 days* (today to seven days ahead), counted from the day you open
 the list, so a saved link or a remembered filter doesn't freeze an old date; the dashboard's due figures open it.
+The Projects list filters by **Owner** too: *Me* first, then everyone else who owns a project you can see, a
+deactivated owner marked *(inactive)*. It is remembered for the browser session like the list's other filters.
 
 **Subtasks sit under their parent** on the Tasks list, a project's page and the sprint Planning page (spec §6.2, §6.3,
 §6.15), indented one step per level. ▸/▾ beside a parent collapses its branch, and the browser remembers it (per user) when you come back; *Expand all*
