@@ -91,7 +91,7 @@ public sealed class ReportRun
     public IReadOnlyList<Sprint> Sprints { get; private set; } = [];
     /// <summary>
     /// The Person filter's people (<see cref="ReportDefinition.ByPerson"/>), without "All": those with time in the period, from the
-    /// report. Only with options. Not <c>PersonOptions</c>, which names the helper that builds a person filter's options.
+    /// report. Only with options.
     /// </summary>
     public IReadOnlyList<(string Value, string Text)> PersonFilterOptions { get; private set; } = [];
 
@@ -227,10 +227,10 @@ public sealed class ReportRun
         if (run.Definition.ByOwnerAndAssignee)
         {
             var people = await reporting.ProjectReportPeopleAsync(ct);
-            run.OwnerOptions = PersonOptions(people.Owners, run.OwnerId);
-            run.AssigneeOptions = PersonOptions(people.Assignees, run.AssigneeId);
-            if (run.OwnerId is Guid o) parts.Add("Owner: " + PersonName(people.Owners, o));
-            if (run.AssigneeId is Guid a) parts.Add("Assignee: " + PersonName(people.Assignees, a));
+            run.OwnerOptions = FilterChoice.PersonOptions(people.Owners, run.OwnerId);
+            run.AssigneeOptions = FilterChoice.PersonOptions(people.Assignees, run.AssigneeId);
+            if (run.OwnerId is Guid o) parts.Add("Owner: " + FilterChoice.PersonName(people.Owners, o));
+            if (run.AssigneeId is Guid a) parts.Add("Assignee: " + FilterChoice.PersonName(people.Assignees, a));
         }
         if (run.TimeUtilisation is { } spent && run.PersonId is not null) parts.Add("Person: " + (spent.Person?.Name ?? "Unknown"));
         run.FilterSummary = string.Join(" · ", parts);
@@ -250,7 +250,7 @@ public sealed class ReportRun
             run.SprintOptions = run.Sprints.Select(s => (s.Id.ToString(), $"{s.Name} ({s.Status})")).ToList();
             // The person picked stays offered under their name in a period where they logged nothing, when the report knows them.
             if (run.TimeUtilisation is { } report)
-                run.PersonFilterOptions = PersonOptions(
+                run.PersonFilterOptions = FilterChoice.PersonOptions(
                     report.Person is { } chosen && report.PersonOptions.All(p => p.Id != chosen.Id) ? [.. report.PersonOptions, chosen] : report.PersonOptions,
                     run.PersonId);
             await DepartmentOptionsAsync(run, departments, ct);
@@ -269,7 +269,7 @@ public sealed class ReportRun
         var parts = new List<string> { report.Sprint is { } s ? SprintText(s) : "No sprint has started yet" };
         await AddDepartmentAsync(run, parts, departments, ct);
         if (run.ProjectId is Guid p) parts.Add("Project: " + (report.ProjectOptions.FirstOrDefault(x => x.Id == p)?.Name ?? "Unknown"));
-        if (run.AssigneeId is Guid a) parts.Add("Assignee: " + PersonName(report.AssigneeOptions, a));
+        if (run.AssigneeId is Guid a) parts.Add("Assignee: " + FilterChoice.PersonName(report.AssigneeOptions, a));
         run.FilterSummary = string.Join(" · ", parts);
         if (!withOptions) return;
 
@@ -283,7 +283,7 @@ public sealed class ReportRun
         if (run.ProjectId is Guid chosenProject && projects.All(x => x.Item1 != chosenProject.ToString()))
             projects.Add((chosenProject.ToString(), "Unknown project"));
         run.ProjectOptions = projects;
-        run.AssigneeOptions = PersonOptions(report.AssigneeOptions, run.AssigneeId);
+        run.AssigneeOptions = FilterChoice.PersonOptions(report.AssigneeOptions, run.AssigneeId);
         await DepartmentOptionsAsync(run, departments, ct);
     }
 
@@ -312,14 +312,4 @@ public sealed class ReportRun
 
     private static string ProjectText(string department, string name, ProjectStatus status) =>
         $"{department} / {name}{(status == ProjectStatus.Archived ? " (archived)" : "")}";
-
-    /// <summary>A person filter's options. One chosen but not offered (from a pasted link) stays selected, as "Unknown".</summary>
-    private static List<(string Value, string Text)> PersonOptions(IReadOnlyList<ReportPerson> people, Guid? selected)
-    {
-        var items = people.Select(x => (x.Id.ToString(), x.IsActive ? x.Name : $"{x.Name} (inactive)")).ToList();
-        if (selected is Guid s && people.All(x => x.Id != s)) items.Add((s.ToString(), PersonName(people, s)));
-        return items;
-    }
-
-    private static string PersonName(IReadOnlyList<ReportPerson> people, Guid id) => people.FirstOrDefault(x => x.Id == id)?.Name ?? "Unknown";
 }

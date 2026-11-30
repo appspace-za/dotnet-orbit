@@ -1,4 +1,5 @@
 using Orbit.Application;
+using Orbit.Application.Models;
 using Orbit.Data.Entities;
 using static Orbit.Data.Entities.TaskItemStatus;
 
@@ -138,5 +139,20 @@ public class BranchSummaryRulesTests
         Assert.Null(BranchSummaryRules.Summarise(T(), [], Today));
         Assert.True(Summ([T(Waiting), T(Done)]).HasOpenSubtasks);
         Assert.False(Summ([T(Done), T(Cancelled)]).HasOpenSubtasks);
+    }
+
+    /// <summary>TREE-018: a parent's summary from the branches read: closed subtasks count, ones the viewer may not see don't.</summary>
+    [Fact]
+    public void The_branches_read_summarise_a_parent()
+    {
+        var parent = T(est: 120); var open = T(est: 60); var done = T(Done, est: 180); var unseen = T(est: 999);
+        foreach (var t in new[] { open, done, unseen }) t.ParentTaskId = parent.Id;
+        var branches = new TaskBranches(new[] { open, done, unseen }.ToLookup(t => t.ParentTaskId, t => t.Id),
+            new[] { open, done }.ToDictionary(t => t.Id));
+        var s = branches.Summary(parent, Today)!;
+        Assert.Equal(2, s.SubtaskCount);
+        Assert.Equal([new StatusCount(Todo, 1), new StatusCount(Done, 1)], s.Statuses);
+        Assert.Equal(360, s.EstimateTotal);
+        Assert.Null(branches.Summary(open, Today));
     }
 }

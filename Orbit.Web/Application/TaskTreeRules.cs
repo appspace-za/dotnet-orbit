@@ -5,12 +5,14 @@ namespace Orbit.Application;
 
 /// <summary>
 /// One task as the tree view sees it (spec §6.15, decision 145): its place in the tree, whether the page's filter matched it
-/// (an unmatched one is an ancestor shown for context) and the fields today's list order sorts by.
+/// (an unmatched one is an ancestor shown for context) and the fields a page's order sorts by: today's list order's, and the number
+/// for the Planning page's (<see cref="SprintPlanningRules.RowOrder"/>).
 /// </summary>
-public sealed record TaskTreeNode(Guid Id, Guid? ParentId, bool Matched, bool IsClosed, DateOnly? DueDate, TaskPriority Priority, DateTime CreatedAt)
+public sealed record TaskTreeNode(Guid Id, Guid? ParentId, bool Matched, bool IsClosed, DateOnly? DueDate, TaskPriority Priority, DateTime CreatedAt,
+    string Number = "")
 {
     public static TaskTreeNode Of(TaskItem task, bool matched) =>
-        new(task.Id, task.ParentTaskId, matched, task.Status.IsClosed(), task.DueDate, task.Priority, task.CreatedAt);
+        new(task.Id, task.ParentTaskId, matched, task.Status.IsClosed(), task.DueDate, task.Priority, task.CreatedAt, task.Number);
 }
 
 /// <summary>
@@ -23,9 +25,10 @@ public sealed record TaskTreeRow(Guid Id, Guid? ParentId, int Depth, bool IsCont
 public sealed record TaskTreeCut(IReadOnlyList<TaskTreeRow> Rows, int Page, int PageCount, int MatchCount);
 
 /// <summary>
-/// The tree view on the Tasks list and the project page (spec §6.15, decision 145): each subtask directly under its parent, the
-/// filter's matches under their chain of ancestors (unmatched ones as context rows), branches in today's list order by their first
-/// match, pages of whole branches, and which rows a collapsed parent hides. Pure, so it is unit tested (TREE-001 to TREE-006).
+/// The tree view on the Tasks list, the project page and the Planning page (spec §6.15, decisions 145 and 153): each subtask directly
+/// under its parent, the filter's matches under their chain of ancestors (unmatched ones as context rows), branches in the page's order
+/// by their first match, pages of whole branches, which rows a collapsed parent hides, and which a tick takes. Pure, so it is unit
+/// tested (TREE-001 to TREE-007, TREE-021 to TREE-023).
 /// </summary>
 public static class TaskTreeRules
 {
@@ -57,11 +60,13 @@ public static class TaskTreeRules
     }
 
     /// <summary>
-    /// Every node as a row, in display order. A subtree sits where its earliest matching row would sit in today's list order (open
-    /// first, then due date with none last, highest priority, newest), at the top level and among siblings alike.
+    /// Every node as a row, in display order. A subtree sits where its earliest matching row would sit in <paramref name="order"/>, at
+    /// the top level and among siblings alike. No order is today's list order (open first, then due date with none last, highest
+    /// priority, newest).
     /// </summary>
-    public static IReadOnlyList<TaskTreeRow> Build(IReadOnlyCollection<TaskTreeNode> nodes)
+    public static IReadOnlyList<TaskTreeRow> Build(IReadOnlyCollection<TaskTreeNode> nodes, IComparer<TaskTreeNode>? order = null)
     {
+        order ??= ListOrder;
         var byId = new Dictionary<Guid, TaskTreeNode>();
         foreach (var n in nodes) byId.TryAdd(n.Id, n);
         bool HasParent(TaskTreeNode n) => n.ParentId is Guid p && p != n.Id && byId.ContainsKey(p);
@@ -73,7 +78,7 @@ public static class TaskTreeRules
         {
             for (Guid? at = match.Id; at is Guid id && byId.TryGetValue(id, out var node); at = node.ParentId)
             {
-                if (first.TryGetValue(id, out var have) && Compare(have, match) <= 0) break;
+                if (first.TryGetValue(id, out var have) && order.Compare(have, match) <= 0) break;
                 first[id] = match;
             }
         }
@@ -82,8 +87,8 @@ public static class TaskTreeRules
             var fx = first.GetValueOrDefault(x.Id);
             var fy = first.GetValueOrDefault(y.Id);
             if ((fx is null) != (fy is null)) return fx is null ? 1 : -1;
-            var c = fx is null ? 0 : Compare(fx, fy!);
-            return c != 0 ? c : Compare(x, y);
+            var c = fx is null ? 0 : order.Compare(fx, fy!);
+            return c != 0 ? c : order.Compare(x, y);
         })).ToList();
 
         var walked = new List<(TaskTreeNode Node, int Depth)>();
@@ -170,8 +175,34 @@ public static class TaskTreeRules
         return entries;
     }
 
+    /// <summary>The rows Select all ticks: every one <paramref name="canTick"/> allows, hidden under a collapsed parent or not, but no context row.</summary>
+    public static IReadOnlyList<Guid> Tickable(IReadOnlyList<TaskTreeEntry> rows, Func<TaskItem, bool> canTick) =>
+        rows.Where(r => CanTick(r, canTick)).Select(r => r.Task.Id).ToList();
+
+    /// <summary>
+    /// The rows ticking the row <paramref name="id"/> takes, and unticking it clears: itself and every row under it, at any depth, as
+    /// <see cref="Tickable"/>. Only listed rows, so a subtask the page's filter hid is never taken.
+    /// </summary>
+    public static IReadOnlyList<Guid> TickTargets(IReadOnlyList<TaskTreeEntry> rows, Guid id, Func<TaskItem, bool> canTick) =>
+        rows.Where(r => r.Task.Id == id).Concat(Under(rows, id)).Where(r => CanTick(r, canTick)).Select(r => r.Task.Id).ToList();
+
+    /// <summary>How many <paramref name="ticked"/> rows sit under the row <paramref name="id"/>: what it hides while it is collapsed.</summary>
+    public static int HiddenTicks(IReadOnlyList<TaskTreeEntry> rows, Guid id, IReadOnlySet<Guid> ticked) =>
+        Under(rows, id).Count(r => ticked.Contains(r.Task.Id));
+
+    private static bool CanTick(TaskTreeEntry row, Func<TaskItem, bool> canTick) => !row.IsContext && canTick(row.Task);
+
+    /// <summary>The rows under a row: every following one deeper than it, until one at its depth or above.</summary>
+    private static IEnumerable<TaskTreeEntry> Under(IReadOnlyList<TaskTreeEntry> rows, Guid id)
+    {
+        var from = rows.SkipWhile(r => r.Task.Id != id).ToList();
+        return from.Skip(1).TakeWhile(r => r.Depth > from[0].Depth);
+    }
+
     /// <summary>The indent for a row at <paramref name="depth"/>, capped at <see cref="MaxIndent"/>.</summary>
     public static int Indent(int depth) => Math.Min(depth, MaxIndent);
+
+    private static readonly IComparer<TaskTreeNode> ListOrder = Comparer<TaskTreeNode>.Create(Compare);
 
     /// <summary>Today's list order: open before closed, then due date (none last), highest priority, newest, then id for a stable result.</summary>
     private static int Compare(TaskTreeNode x, TaskTreeNode y)

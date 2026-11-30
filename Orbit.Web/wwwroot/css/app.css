@@ -259,7 +259,7 @@ a.orbit-plain:hover { background: var(--mud-palette-table-hover); }
 .orbit-dl-flush { padding: 0; grid-template-columns: minmax(10rem, 35%) 1fr; }
 .orbit-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Sprint planning (spec §6.3, decisions 140 and 141): the tiles, a bar that stays under the dense app bar while the panels scroll,
+/* Sprint planning (spec §6.3, decisions 140, 141 and 153): the tiles, a bar that stays under the dense app bar while the panels scroll,
    and a collapsible panel per project whose header holds the project and its counts and whose body is its task table, edge to
    edge. The headers' number, title and small print share the task table's rules below; the header's gap spaces the number. */
 .orbit-plan .orbit-plan-title .orbit-number { margin-right: 0; }
@@ -284,7 +284,9 @@ a.orbit-plain:hover { background: var(--mud-palette-table-hover); }
 .orbit-plan-panels .mud-expand-panel-header-gutters { padding-left: 1rem; padding-right: 1rem; }
 .orbit-plan-panels .mud-expand-panel-content { padding-bottom: 0; }
 .orbit-plan-panels .mud-expand-panel-content.mud-expand-panel-gutters { padding-left: 0; padding-right: 0; }
-.orbit-plan-panels .mud-expand-panel-content .orbit-empty, .orbit-plan-panels .mud-expand-panel-content .orbit-table-wrap { border-top: 1px solid var(--mud-palette-lines-default); }
+.orbit-plan-panels .mud-expand-panel-content .orbit-empty, .orbit-plan-panels .mud-expand-panel-content .orbit-table-wrap,
+.orbit-plan-panels .mud-expand-panel-content .orbit-tree-tools { border-top: 1px solid var(--mud-palette-lines-default); }
+.orbit-plan-panels .mud-expand-panel-content .orbit-tree-tools + .orbit-table-wrap { border-top: 0; }
 .orbit-plan-title { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; line-height: 1.4; }
 .orbit-plan-counts { display: flex; flex-wrap: wrap; gap: .25rem; margin-left: auto; padding-right: .5rem; }
 .orbit-plan-title .mud-chip, .orbit-plan-counts .mud-chip { margin: 0; }
@@ -399,7 +401,7 @@ a.orbit-plain:hover { background: var(--mud-palette-table-hover); }
 /* MudBlazor wraps each chip in a .mud-chip-container, which is display: contents, so the margin goes on the chip. */
 .orbit-tasks .mud-chip { margin: 0 .25rem 0 0; }
 .orbit-tasks .orbit-title + .mud-chip-container > .mud-chip { margin-left: .5rem; }
-/* The tree view on the Tasks list and the project page (spec §6.15, decision 145): the Task cell indented one step per level
+/* The tree view on the Tasks list, the project page and the Planning page (spec §6.15, decisions 145 and 153): the Task cell indented one step per level
    (--orbit-indent, capped at six), a toggle or a space of its width before the number, greyed context rows, and a parent's
    branch summary as a second line in each cell. */
 .orbit-tasks td.orbit-tree-td { padding-left: calc(8px + var(--orbit-indent, 0) * 1.25rem) !important; }

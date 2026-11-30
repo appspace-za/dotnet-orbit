@@ -23,7 +23,8 @@ public class PlanningLookTests
     };
 
     private static PlanningGroup Group(Project? project, params TaskItem[] tasks) =>
-        new(project, tasks, new PlanningCounts(tasks.Length, PlanningLoad.None, PlanningLoad.None, 0, 0));
+        new(project, tasks, tasks.Select(t => new TaskTreeEntry(t, 0, false, false, false, null)).ToList(),
+            new PlanningCounts(tasks.Length, PlanningLoad.None, PlanningLoad.None, 0, 0));
 
     private static SprintPlanning Plan(IReadOnlyList<PlanningPerson> people, params TaskItem[] tasks) =>
         new([], null, new DateOnly(2026, 11, 1), 0, 480, PlanningLoad.None, PlanningLoad.None, people, [Group(null, tasks)],
@@ -35,7 +36,8 @@ public class PlanningLookTests
     /// <summary>
     /// PLN-009: a project's panel shows the Department column only when a task is filed outside the project's department, whoever
     /// is looking, since its header names the project's department; the <i>No project</i> panel names none, so it follows the task
-    /// lists' rule (always for a viewer who sees every department, otherwise when a task is filed outside theirs).
+    /// lists' rule (always for a viewer who sees every department, otherwise when a task is filed outside theirs). A context row
+    /// counts too, since it shows its department.
     /// </summary>
     [Fact]
     public void The_department_column_shows_when_the_header_doesnt_say_it()
@@ -50,6 +52,13 @@ public class PlanningLookTests
         Assert.False(PlanningLook.ShowsDepartment(Group(null, Task(It)), member));
         Assert.True(PlanningLook.ShowsDepartment(Group(null, Task(Finance)), member));
         Assert.True(PlanningLook.ShowsDepartment(Group(null, Task(It)), admin));
+
+        var own = Task(Finance, website);
+        var withContext = Group(website, own) with
+        {
+            Rows = [new(Task(It, website), 0, true, true, false, null), new(own, 1, false, false, false, null)]
+        };
+        Assert.True(PlanningLook.ShowsDepartment(withContext, admin));
     }
 
     /// <summary>

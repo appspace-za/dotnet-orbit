@@ -61,10 +61,14 @@ public static class PlanningLook
     /// <summary>
     /// PLN-009: whether a panel's table needs its Department column. A project's panel names the project's department in its
     /// header, so the column shows when a task is filed in another one, a cross-department project (§6.2.1), as on the project page.
-    /// The <i>No project</i> panel names none, so it follows the task lists' rule (<see cref="TaskLook.MixesDepartments"/>).
+    /// The <i>No project</i> panel names none, so it follows the task lists' rule (<see cref="TaskLook.MixesDepartments"/>). Every row
+    /// counts, a context row included.
     /// </summary>
-    public static bool ShowsDepartment(PlanningGroup group, Actor actor) =>
-        group.Project is { } p ? group.Tasks.Any(t => t.DepartmentId != p.DepartmentId) : TaskLook.MixesDepartments(actor, group.Tasks);
+    public static bool ShowsDepartment(PlanningGroup group, Actor actor)
+    {
+        var tasks = group.Rows.Select(r => r.Task);
+        return group.Project is { } p ? tasks.Any(t => t.DepartmentId != p.DepartmentId) : TaskLook.MixesDepartments(actor, tasks);
+    }
 
     /// <summary>
     /// PLN-010: the Assignee filter's options, by name. The people the viewer's lookups offer (<paramref name="directory"/>), plus

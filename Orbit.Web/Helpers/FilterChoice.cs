@@ -1,3 +1,5 @@
+using Orbit.Application.Models;
+
 namespace Orbit.Helpers;
 
 /// <summary>
@@ -13,4 +15,18 @@ public static class FilterChoice
 
     /// <summary>The chosen id, or null for "All", "None" or a value that isn't one.</summary>
     public static Guid? Id(string? value) => Guid.TryParse(value?.Trim(), out var id) ? id : null;
+
+    /// <summary>
+    /// A person filter's options (the Projects list's Owner, the reports' people), in the order given. One chosen but not offered
+    /// (from a pasted link) stays selected, as "Unknown". <paramref name="me"/> is the viewer, where the filter offers them as "Me"
+    /// among its special entries: they are left out, and never "Unknown".
+    /// </summary>
+    public static List<(string Value, string Text)> PersonOptions(IReadOnlyList<ReportPerson> people, Guid? selected, Guid? me = null)
+    {
+        var items = people.Where(x => x.Id != me).Select(x => (x.Id.ToString(), x.IsActive ? x.Name : $"{x.Name} (inactive)")).ToList();
+        if (selected is Guid s && s != me && people.All(x => x.Id != s)) items.Add((s.ToString(), PersonName(people, s)));
+        return items;
+    }
+
+    public static string PersonName(IReadOnlyList<ReportPerson> people, Guid id) => people.FirstOrDefault(x => x.Id == id)?.Name ?? "Unknown";
 }

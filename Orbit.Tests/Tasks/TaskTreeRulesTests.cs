@@ -1,4 +1,5 @@
 using Orbit.Application;
+using Orbit.Application.Models;
 using Orbit.Data.Entities;
 
 namespace Orbit.Tests.Tasks;
@@ -20,6 +21,8 @@ public class TaskTreeRulesTests
         new(id, parent, matched, closed, due, priority, T0.AddDays(-ageDays));
 
     private static TaskItem Item(TaskItem? parent = null) => new() { ParentTaskId = parent?.Id, Assignments = Assigned.To() };
+
+    private static TaskTreeEntry E(TaskItem task, int depth, bool context = false) => new(task, depth, context, false, false, null);
 
     private static IEnumerable<TaskTreeRow> Branch(int size)
     {
@@ -175,5 +178,48 @@ public class TaskTreeRulesTests
         (Guid Id, int Depth, bool IsContext)[] rows = [(top, 0, true), (match, 1, false), (parent, 1, false), (child, 2, false)];
         Assert.Empty(TaskTreeRules.Hidden(rows, new HashSet<Guid> { top }));
         Assert.Equal([child], TaskTreeRules.Hidden(rows, new HashSet<Guid> { top, parent }));
+    }
+
+    /// <summary>TREE-007: a given order replaces the list's, for branches (by their first match) and siblings alike.</summary>
+    [Fact]
+    public void A_given_order_replaces_the_lists()
+    {
+        Guid top = G(), a = G(), b = G(), other = G();
+        TaskTreeNode[] nodes = [N(top, due: D(1)) with { Number = "T-9" }, N(a, top, due: D(2)) with { Number = "T-3" },
+            N(b, top, due: D(3)) with { Number = "T-1" }, N(other, due: D(30)) with { Number = "T-2" }];
+        var byNumber = Comparer<TaskTreeNode>.Create((x, y) => string.CompareOrdinal(x.Number, y.Number));
+        Assert.Equal([top, b, a, other], TaskTreeRules.Build(nodes, byNumber).Select(r => r.Id));
+        Assert.Equal([top, a, b, other], TaskTreeRules.Build(nodes).Select(r => r.Id));
+    }
+
+    /// <summary>TREE-021: ticking a row takes it and every row under it, at any depth; never a context row or one that can't be ticked.</summary>
+    [Fact]
+    public void Ticking_a_parent_takes_the_rows_under_it()
+    {
+        var a = Item(); var context = Item(); var deep = Item(); var refused = Item(); var other = Item();
+        TaskTreeEntry[] rows = [E(a, 0), E(context, 1, context: true), E(deep, 2), E(refused, 1), E(other, 0)];
+        Assert.Equal([a.Id, deep.Id], TaskTreeRules.TickTargets(rows, a.Id, t => t != refused));
+        Assert.Equal([deep.Id], TaskTreeRules.TickTargets(rows, deep.Id, t => t != refused));
+        Assert.Equal([other.Id], TaskTreeRules.TickTargets(rows, other.Id, t => t != refused));
+        Assert.Empty(TaskTreeRules.TickTargets(rows, G(), _ => true));
+    }
+
+    /// <summary>TREE-022: Select all covers every row that can be ticked, whatever is collapsed, and no context row.</summary>
+    [Fact]
+    public void Select_all_covers_every_tickable_row()
+    {
+        var a = Item(); var context = Item(); var deep = Item(); var refused = Item();
+        TaskTreeEntry[] rows = [E(a, 0), E(context, 1, context: true), E(deep, 2), E(refused, 1)];
+        Assert.Equal([a.Id, deep.Id], TaskTreeRules.Tickable(rows, t => t != refused));
+    }
+
+    /// <summary>TREE-023: a collapsed parent counts the ticked rows under it, not its own tick or one beside it.</summary>
+    [Fact]
+    public void A_collapsed_parent_counts_the_ticks_it_hides()
+    {
+        var a = Item(); var child = Item(); var deep = Item(); var other = Item();
+        TaskTreeEntry[] rows = [E(a, 0), E(child, 1), E(deep, 2), E(other, 0)];
+        Assert.Equal(1, TaskTreeRules.HiddenTicks(rows, a.Id, new HashSet<Guid> { a.Id, deep.Id, other.Id }));
+        Assert.Equal(0, TaskTreeRules.HiddenTicks(rows, other.Id, new HashSet<Guid> { a.Id, other.Id }));
     }
 }

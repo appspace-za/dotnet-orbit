@@ -5,6 +5,7 @@ namespace Orbit.Application.Models;
 public sealed class ProjectFilter
 {
     public Guid? DepartmentId { get; set; }
+    public Guid? OwnerId { get; set; }
     public ProjectStatus? Status { get; set; }
     public bool IncludeArchived { get; set; }
     public string? Search { get; set; }

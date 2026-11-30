@@ -239,7 +239,7 @@ public sealed record ProjectPersonTime(Guid ProjectId, Guid UserId, int PeriodMi
 public sealed record ProjectStatusReport(
     IReadOnlyList<ProjectStatusRow> Rows, ProjectStatusTotals Total, IReadOnlyList<ProjectStatusCount> StatusCounts);
 
-/// <summary>A person the project status report's Owner or Assignee filter offers.</summary>
+/// <summary>A person a report's person filter offers, or the Projects list's Owner filter (§6.1).</summary>
 public sealed record ReportPerson(Guid Id, string Name, bool IsActive);
 
 /// <summary>

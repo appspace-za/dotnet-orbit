@@ -41,13 +41,20 @@ public class SprintPlanningRulesTests
         Assignments = Assigned.ToPeople(people)
     };
 
+    private static TaskItem Under(TaskItem parent, TaskItem child)
+    {
+        child.ParentTaskId = parent.Id;
+        child.ParentTask = parent;
+        return child;
+    }
+
     /// <summary>The page's plan; the sprint's own tasks, for each person's load, are the shown tasks unless the test filters them.</summary>
     private static SprintPlanning Build(Sprint? target, IEnumerable<TaskItem> tasks, IReadOnlyDictionary<Guid, int>? logged = null,
-        int workingDays = 10, int workingDayMinutes = 480, IEnumerable<TaskItem>? sprintTasks = null)
+        int workingDays = 10, int workingDayMinutes = 480, IEnumerable<TaskItem>? sprintTasks = null, PlanningTree? tree = null)
     {
         var shown = tasks.ToList();
         return SprintPlanningRules.Build([Active, Next, Later], target, shown, sprintTasks ?? shown, logged ?? new Dictionary<Guid, int>(),
-            Today, workingDays, workingDayMinutes);
+            Today, workingDays, workingDayMinutes, tree ?? PlanningTree.None);
     }
 
     /// <summary>
@@ -278,5 +285,72 @@ public class SprintPlanningRulesTests
         Assert.Equal(new PlanningLoad(1, 0, 60, 60), planning.People[1].Load);
         Assert.Equal(new PlanningLoad(1, 0, 30, 30), planning.People[2].Load);
         Assert.Equal(1, planning.OverloadedCount);
+    }
+
+    /// <summary>PLN-011: a panel's rows are a tree in the panel's order; a branch sits at its first match and planning moves nothing.</summary>
+    [Fact]
+    public void A_panels_rows_are_a_tree_in_its_order()
+    {
+        var website = Project("Website", "P-26-001", It);
+        var parent = Task("T-1", website, priority: TaskPriority.Low);
+        var critical = Under(parent, Task("T-3", website, backlog: true, priority: TaskPriority.Critical));
+        var medium = Under(parent, Task("T-2", website));
+        var high = Task("T-4", website, priority: TaskPriority.High);
+        TaskItem[] tasks = [high, medium, parent, critical];
+        var group = Assert.Single(Build(Next, tasks).Groups);
+        Assert.Equal(["T-1", "T-3", "T-2", "T-4"], group.Rows.Select(r => r.Task.Number));
+        Assert.Equal([0, 1, 1, 0], group.Rows.Select(r => r.Depth));
+        Assert.Equal(["T-3", "T-4", "T-2", "T-1"], group.Tasks.Select(t => t.Number));
+
+        SprintPlacement.In(Next.Id).ApplyTo(critical);
+        Assert.Equal(["T-1", "T-3", "T-2", "T-4"], Build(Next, tasks).Groups[0].Rows.Select(r => r.Task.Number));
+    }
+
+    /// <summary>
+    /// PLN-012: open ancestors that aren't listed are context rows, title only when unseen; a closed one is never a row, so its open
+    /// subtask is at the top.
+    /// </summary>
+    [Fact]
+    public void Unlisted_open_ancestors_are_context_and_closed_ones_are_left_out()
+    {
+        var website = Project("Website", "P-26-001", It);
+        var top = Task("T-1", website);
+        var unseen = Under(top, Task("T-2", website));
+        var match = Under(unseen, Task("T-3", website));
+        var closed = Under(top, Task("T-4", website, status: TaskItemStatus.Done));
+        var reopened = Under(closed, Task("T-5", website));
+        var summary = BranchSummaryRules.Summarise(top, [unseen, match], Today);
+
+        var rows = Build(Next, [top, match, reopened],
+            tree: new PlanningTree([unseen, closed], t => t == unseen, t => t == top ? summary : null)).Groups[0].Rows;
+
+        Assert.Equal(["T-1", "T-2", "T-3", "T-5"], rows.Select(r => r.Task.Number));
+        Assert.Equal([0, 1, 2, 0], rows.Select(r => r.Depth));
+        Assert.Equal([false, true, false, false], rows.Select(r => r.IsContext));
+        Assert.Equal([false, true, false, false], rows.Select(r => r.TitleOnly));
+        Assert.Same(summary, rows[0].Summary);
+    }
+
+    /// <summary>
+    /// PLN-013: context rows count nowhere and stay in their subtask's panel; a parent listed in another panel doesn't pull its
+    /// subtask there.
+    /// </summary>
+    [Fact]
+    public void Context_rows_count_nowhere_and_panels_keep_their_tasks()
+    {
+        var website = Project("Website", "P-26-001", It);
+        var support = Task("T-1", estimate: 600); // standalone and Not Planned, so not listed
+        var planned = Under(support, Task("T-2", backlog: true, estimate: 60));
+        var parent = Task("T-3", website, Next, estimate: 30);
+        var strayed = Under(parent, Task("T-4", backlog: true));
+
+        var planning = Build(Next, [planned, parent, strayed], tree: new PlanningTree([support], _ => false, _ => null));
+
+        Assert.Equal(["T-3"], planning.Groups[0].Rows.Select(r => r.Task.Number));
+        Assert.Equal(["T-1", "T-2", "T-4"], planning.Groups[1].Rows.Select(r => r.Task.Number));
+        Assert.Equal([0, 1, 0], planning.Groups[1].Rows.Select(r => r.Depth));
+        Assert.Equal(2, planning.Groups[1].Counts.Open);
+        Assert.Equal(new PlanningLoad(2, 1, 60, 60), planning.BacklogTotals);
+        Assert.Equal(new PlanningLoad(1, 0, 30, 30), planning.TargetTotals);
     }
 }

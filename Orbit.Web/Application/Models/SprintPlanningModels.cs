@@ -44,8 +44,19 @@ public sealed record PlanningLoad(int Tasks, int Unestimated, int EstimatedMinut
 /// <summary>A project panel's figures: its open tasks, those in the sprint being planned and on the Backlog, and the rest.</summary>
 public sealed record PlanningCounts(int Open, PlanningLoad Target, PlanningLoad Backlog, int OtherSprints, int NotPlanned);
 
+/// <summary>
+/// What the panels' trees need beyond the listed tasks (spec §6.15, decision 153): the listed tasks' ancestors that aren't listed
+/// themselves (a closed one is left out), which of them show only their number and title, and a parent's branch summary.
+/// </summary>
+public sealed record PlanningTree(IReadOnlyCollection<TaskItem> Ancestors, Func<TaskItem, bool> TitleOnly, Func<TaskItem, BranchSummary?> Summary)
+{
+    public static readonly PlanningTree None = new([], _ => false, _ => null);
+}
+
 /// <summary>One project's open tasks on the Planning page, or the standalone ones when <see cref="Project"/> is null.</summary>
-public sealed record PlanningGroup(Project? Project, IReadOnlyList<TaskItem> Tasks, PlanningCounts Counts)
+/// <param name="Tasks">The listed tasks, which the counts and the ticks are made of.</param>
+/// <param name="Rows">The same tasks as a tree, with their unlisted open ancestors as context rows: what the panel draws.</param>
+public sealed record PlanningGroup(Project? Project, IReadOnlyList<TaskItem> Tasks, IReadOnlyList<TaskTreeEntry> Rows, PlanningCounts Counts)
 {
     /// <summary>The panel's key: the project's id, or <see cref="Guid.Empty"/> for the tasks on no project.</summary>
     public Guid Key => Project?.Id ?? Guid.Empty;
