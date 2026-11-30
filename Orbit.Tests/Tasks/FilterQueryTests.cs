@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Orbit.Application.Models;
 using Orbit.Components.Infrastructure;
 using Orbit.Helpers;
 
@@ -35,6 +36,37 @@ public class FilterQueryTests
     {
         var id = Guid.NewGuid();
         Assert.Equal(id, FilterChoice.Id(id.ToString()));
+    }
+
+    private static readonly ReportPerson Alice = new(Guid.NewGuid(), "Alice", true);
+    private static readonly ReportPerson Bob = new(Guid.NewGuid(), "Bob", false);
+    private static readonly ReportPerson Carol = new(Guid.NewGuid(), "Carol", true);
+
+    /// <summary>
+    /// PRJ-001: a person filter (the Projects list's Owner, the reports') offers its people in the order given, marking a deactivated
+    /// one. The viewer is left out where the filter offers them as Me.
+    /// </summary>
+    [Fact]
+    public void A_person_filter_marks_the_inactive_and_leaves_out_the_viewer()
+    {
+        Assert.Equal([(Alice.Id.ToString(), "Alice"), (Bob.Id.ToString(), "Bob (inactive)"), (Carol.Id.ToString(), "Carol")],
+            FilterChoice.PersonOptions([Alice, Bob, Carol], null));
+        Assert.Equal([(Bob.Id.ToString(), "Bob (inactive)"), (Carol.Id.ToString(), "Carol")],
+            FilterChoice.PersonOptions([Alice, Bob, Carol], null, me: Alice.Id));
+    }
+
+    /// <summary>
+    /// PRJ-002: a person chosen but not offered (a pasted link) stays selected, as Unknown, so the filter visibly stays on. The viewer
+    /// is never Unknown, offered or not: they are Me.
+    /// </summary>
+    [Fact]
+    public void A_person_chosen_but_not_offered_stays_as_unknown_unless_it_is_the_viewer()
+    {
+        Assert.Equal([(Alice.Id.ToString(), "Alice"), (Carol.Id.ToString(), "Unknown")], FilterChoice.PersonOptions([Alice], Carol.Id));
+        Assert.Equal([(Alice.Id.ToString(), "Alice"), (Carol.Id.ToString(), "Unknown")], FilterChoice.PersonOptions([Alice], Carol.Id, me: Bob.Id));
+        Assert.Equal([(Alice.Id.ToString(), "Alice")], FilterChoice.PersonOptions([Alice], Alice.Id));
+        Assert.Equal([(Alice.Id.ToString(), "Alice")], FilterChoice.PersonOptions([Alice], Bob.Id, me: Bob.Id));
+        Assert.Equal([(Carol.Id.ToString(), "Carol")], FilterChoice.PersonOptions([Bob, Carol], Bob.Id, me: Bob.Id));
     }
 
     private const string Address = "https://orbit.test/Tasks?PageNumber=3&Status=Todo&Search=printer&ParentTaskId=abc&Other=x";

@@ -3,7 +3,8 @@
 @inherits OrbitListPage
 @* The Projects list (spec §6.1): every project the viewer may see, with progress. A department-scoped viewer also sees other
    departments' projects that have tasks for their department, marked Shared (§6.2.1). The filters live in the address, in the
-   Razor page's keys, and are remembered for the browser session (OrbitListPage). *@
+   Razor page's keys, and are remembered for the browser session (OrbitListPage). The Owner filter (decision 154) offers Me first,
+   then the owners of the projects the viewer may see (ProjectService.ListOwnersAsync). *@
 
 <PageTitle>Projects - Orbit</PageTitle>
 
@@ -43,6 +44,8 @@ else
             {
                 <FilterSelect Label="Department" Value="@DepartmentId" ValueChanged="v => GoAsync(nameof(DepartmentId), v)" Options="_departments" />
             }
+            <FilterSelect Label="Owner" Value="@FilterChoice.Id(OwnerId)?.ToString()" ValueChanged="v => GoAsync(nameof(OwnerId), v)" Special="_ownerSpecial" Options="_owners"
+                          Title="Who is accountable for the project - Me for your own" />
             <FilterSelect Label="Status" Value="@StatusChoice" ValueChanged="v => GoAsync(StatusKey, v)" Options="StatusOptions" />
             <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="ResetAsync"
                        title="Clear the filters - they are remembered for this browser session until you reset them">Reset</MudButton>
@@ -102,13 +105,14 @@ else
     private const string StatusKey = "Status";
 
     /// <summary>The filter fields remembered for the session (§6.1, §6.2), in the Razor page's keys.</summary>
-    private static readonly string[] RememberedFilters = [nameof(Search), nameof(DepartmentId), StatusKey, nameof(IncludeArchived)];
+    private static readonly string[] RememberedFilters = [nameof(Search), nameof(DepartmentId), nameof(OwnerId), StatusKey, nameof(IncludeArchived)];
 
     protected override string MemoryKey => "projects";
     protected override IReadOnlyList<string> FilterKeys => RememberedFilters;
 
     [SupplyParameterFromQuery] public string? Search { get; set; }
     [SupplyParameterFromQuery] public string? DepartmentId { get; set; }
+    [SupplyParameterFromQuery] public string? OwnerId { get; set; }
     [SupplyParameterFromQuery(Name = StatusKey)] public string? StatusChoice { get; set; }
     [SupplyParameterFromQuery] public string? IncludeArchived { get; set; }
     [SupplyParameterFromQuery] public string? Reset { get; set; }
@@ -116,9 +120,12 @@ else
     private static readonly IReadOnlyList<(string Value, string Text)> StatusOptions =
         [("", "All (not archived)"), .. Enum.GetValues<ProjectStatus>().Select(s => (s.ToString(), s.Label()))];
 
+    /// <summary>The Owner filter's special entries, kept at the top while typing: All and, when signed in, Me.</summary>
+    private IReadOnlyList<(string Value, string Text)> _ownerSpecial = [("", "All")];
+
     private Actor? _actor;
     private IReadOnlyList<ProjectListItem> _projects = [];
-    private IReadOnlyList<(string Value, string Text)> _departments = [];
+    private IReadOnlyList<(string Value, string Text)> _departments = [], _owners = [];
 
     protected override async Task OnParametersSetAsync()
     {
@@ -126,16 +133,21 @@ else
         await Load(async s =>
         {
             var actor = await s.Get<IActorProvider>().GetAsync();
-            _projects = await s.Get<ProjectService>().ListAsync(new ProjectFilter
+            var projects = s.Get<ProjectService>();
+            var ownerId = FilterChoice.Id(OwnerId);
+            _projects = await projects.ListAsync(new ProjectFilter
             {
                 Search = Search,
                 DepartmentId = FilterChoice.Id(DepartmentId),
+                OwnerId = ownerId,
                 Status = FilterQuery.Enum<ProjectStatus>(StatusChoice),
                 IncludeArchived = FilterQuery.Flag(IncludeArchived)
             });
             _departments = actor.CanAnywhere(Permission.ProjectsView)
                 ? [("", "All"), .. (await s.Get<DepartmentService>().ListAsync(true)).Select(d => (d.Id.ToString(), d.Name))]
                 : [];
+            _ownerSpecial = actor.UserId is Guid me ? [("", "All"), (me.ToString(), "Me")] : [("", "All")];
+            _owners = FilterChoice.PersonOptions(await projects.ListOwnersAsync(), ownerId, actor.UserId);
             _actor = actor;
         });
     }

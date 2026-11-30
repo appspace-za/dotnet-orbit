@@ -19,6 +19,9 @@ public sealed class ProjectService(NumberingService numbering, ApplicationDbCont
         if (f.DepartmentId is Guid dept)
             q = q.Where(p => p.DepartmentId == dept);
 
+        if (f.OwnerId is Guid owner)
+            q = q.Where(p => p.OwnerId == owner);
+
         if (f.Status is ProjectStatus status)
             q = q.Where(p => p.Status == status);
         else if (!f.IncludeArchived)
@@ -39,6 +42,20 @@ public sealed class ProjectService(NumberingService numbering, ApplicationDbCont
         }).ToListAsync(ct);
 
         return rows.Select(r => new ProjectListItem(r.Project, r.Total, r.Open, r.Done)).ToList();
+    }
+
+    /// <summary>
+    /// Who the Projects list's Owner filter offers (§6.1), by name: everyone who owns a project the caller may see, archived and
+    /// shared ones included, so it gives away no name the list's Owner column doesn't. Deactivated owners stay, as their projects do.
+    /// </summary>
+    public async Task<IReadOnlyList<ReportPerson>> ListOwnersAsync(CancellationToken ct = default)
+    {
+        var actor = await actors.GetAsync(ct);
+        var visible = Scoping.Projects(db.Projects, actor);
+        return await db.Users.AsNoTracking().Where(u => visible.Any(p => p.OwnerId == u.Id))
+            .OrderBy(u => u.DisplayName)
+            .Select(u => new ReportPerson(u.Id, u.DisplayName, u.IsActive))
+            .ToListAsync(ct);
     }
 
     /// <summary>
