@@ -106,7 +106,7 @@ public sealed class TaskService(
 
     private static System.Linq.Expressions.Expression<Func<TaskItem, TaskTreeNode>> TreeNode(bool matched) => t =>
         new TaskTreeNode(t.Id, t.ParentTaskId, matched, t.Status == TaskItemStatus.Done || t.Status == TaskItemStatus.Cancelled,
-            t.DueDate, t.Priority, t.CreatedAt);
+            t.DueDate, t.Priority, t.CreatedAt, t.Number);
 
     /// <summary>The tasks a list filter selects, within what the actor may see: the Tasks list's rows, flat or as a tree.</summary>
     private static IQueryable<TaskItem> Filtered(IQueryable<TaskItem> q, Actor actor, TaskFilter f)
