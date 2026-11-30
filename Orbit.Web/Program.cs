@@ -155,6 +155,7 @@ builder.Services.AddScoped<EmailDispatcher>();
 builder.Services.AddScoped<MessageTemplateService>();
 builder.Services.AddScoped<TaskService>();
 builder.Services.AddScoped<TaskStructureService>();
+builder.Services.AddScoped<TaskTreeReader>();
 builder.Services.AddScoped<ProjectService>();
 builder.Services.AddScoped<CommentService>();
 builder.Services.AddScoped<NumberingService>();
