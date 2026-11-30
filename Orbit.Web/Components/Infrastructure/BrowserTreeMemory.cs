@@ -4,9 +4,9 @@ using Microsoft.JSInterop;
 namespace Orbit.Components.Infrastructure;
 
 /// <summary>
-/// The parents collapsed in the tree view on the Tasks list and the project page (spec §6.15, decision 145), kept per user in the
-/// browser's local storage through <c>orbit.tree</c> (orbit-interop.js), so they stay collapsed across navigation and a browser
-/// restart. One list serves both pages. Every parent starts expanded; the list holds at most <see cref="Limit"/> ids, the oldest
+/// The parents collapsed in the tree view on the Tasks list, the project page and the Planning page (spec §6.15, decisions 145 and
+/// 153), kept per user in the browser's local storage through <c>orbit.tree</c> (orbit-interop.js), so they stay collapsed across navigation and a browser
+/// restart. One list serves every page. Every parent starts expanded; the list holds at most <see cref="Limit"/> ids, the oldest
 /// dropped first. Nothing is stored server-side.
 /// </summary>
 public sealed class BrowserTreeMemory(IJSRuntime js, AuthenticationStateProvider authentication)

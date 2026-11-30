@@ -96,8 +96,10 @@ Blazor components, Razor Pages and MCP tools are thin. All call the same scoped 
   from loaded data: a `MudDatePicker` handed a date other than its own raises `DateChanged` with it, so a stale date sends the
   page back to it (spec §13 item 143). A Copy button is `CopyButton`. A task table is `TaskTable`: `Edits`
   (`TaskTableEdits`) picks its inline controls, and `SprintCell`, `RowActions` and `RowClass` let a page add its own, as the
-  Planning page does, rather than copying the table. An HTML attribute on a MudBlazor component whose name matches
-  a parameter binds the parameter (`inputmode` is `InputMode`), so pass it as C# (`InputMode="@(InputMode.@decimal)"`).
+  Planning page does, rather than copying the table. Given a `Tree` (Tasks, project and Planning pages) instead of `Tasks` it
+  draws subtasks under their parent, and with tick boxes as well a parent's tick takes its branch; the tree is built by
+  `TaskTreeRules`, from reads shared through `TaskTreeReader` (Tasks and Planning). An HTML attribute on a MudBlazor
+  component whose name matches a parameter binds the parameter (`inputmode` is `InputMode`), so pass it as C# (`InputMode="@(InputMode.@decimal)"`).
   A picked file (`IBrowserFile`) can only be read while its input is on the page, so a form sent later reads it into
   memory as it is picked (`RequestWizard`). Styles are in `css/app.css` (the `orbit-*` classes), `css/gantt.css` and
   `css/requests.css`. Name a page component so it can't clash with a model type (`SprintBoardPage`, not `SprintBoard`).

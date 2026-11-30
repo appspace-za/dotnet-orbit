@@ -196,10 +196,14 @@ from a sprint's page with that sprint chosen. Pick the sprint you are planning a
 sprint, or the active one when none is planned. The page shows every open task on a project, wherever it sits - in
 that sprint, another sprint, on the Backlog or Not Planned - so the meeting sees what is already planned beside what
 isn't, plus the standalone tasks on the Backlog or in a sprint (day-to-day support stays out). The tasks are grouped by
-project in panels you open and close (*Expand all*, *Collapse all*), each headed by the project's counts: open, in the
-sprint and on the Backlog with their estimates, in other sprints, and Not Planned. Each row has one button against the
-sprint you are planning: *Plan*, *Remove* (back to the Backlog) or *Move here* (from another sprint); tick rows in any
-panels to move them together. Rows keep their place when planned, so only the button and the sprint chip change. The
+project in panels you open and close (*Expand projects*, *Collapse projects*), each headed by the project's counts: open,
+in the sprint and on the Backlog with their estimates, in other sprints, and Not Planned. Inside a panel subtasks sit
+under their parent, as on the Tasks list. Closed tasks aren't listed, though a parent's summary line counts its closed
+subtasks. Each row has one button against the sprint you are planning: *Plan*, *Remove* (back to the Backlog) or *Move
+here* (from another sprint), which moves that task alone; tick rows in any panels to move them together. Ticking a parent
+ticks every row listed under it that you may plan, even when it is collapsed; untick any you want to leave, and a
+collapsed parent says how many ticked rows it hides. Rows keep their place when planned, so only the button and the
+sprint chip change. The
 estimate and a single assignee can be changed in place; links open in a new tab. At the top are the sprint's tasks,
 estimate and remaining estimate (the estimate less the time already logged) and the Backlog's tasks and estimate,
 repeated in a bar that stays in view as you scroll. **Load per person** shows each assignee's work in the sprint
@@ -225,8 +229,8 @@ standalone tasks on no project, the tasks nobody is assigned to, and the tasks c
 filter picks *Overdue* (due before today) or *Due in 7 days* (today to seven days ahead), counted from the day you open
 the list, so a saved link or a remembered filter doesn't freeze an old date; the dashboard's due figures open it.
 
-**Subtasks sit under their parent** on the Tasks list and a project's page (spec §6.2, §6.15), indented one step per
-level. ▸/▾ beside a parent collapses its branch, and the browser remembers it (per user) when you come back; *Expand all*
+**Subtasks sit under their parent** on the Tasks list, a project's page and the sprint Planning page (spec §6.2, §6.3,
+§6.15), indented one step per level. ▸/▾ beside a parent collapses its branch, and the browser remembers it (per user) when you come back; *Expand all*
 and *Collapse all* sit above the table. With a filter on, a match shows under its parents, greyed when they don't match
 themselves. A parent stays a normal task with its own editable values, and under each one a second line sums up its
 subtasks: their statuses with counts, priorities, sprints, due date range, total estimate and people. Nothing is
