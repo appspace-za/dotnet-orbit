@@ -2,9 +2,10 @@
    the viewer may change get live controls that save at once, with no page reload; Changed tells the page to reload its data.
    Edits says which controls a page wants, and a page can add a class per row, its own Sprint cell and a column of row actions
    (the Planning page, §6.3, decision 141).
-   Given a Tree instead of Tasks (the Tasks list and the project page, §6.15, decision 145), it draws each subtask under its parent,
-   indented, with a toggle that collapses the branch (remembered in the browser, BrowserTreeMemory), greyed context rows without
-   controls, and a parent's branch summary under its own values in each cell (BranchSummaryCell). *@
+   Given a Tree instead of Tasks (the Tasks list, the project page and the Planning page, §6.15, decisions 145 and 153), it draws each
+   subtask under its parent, indented, with a toggle that collapses the branch (remembered in the browser, BrowserTreeMemory), greyed
+   context rows without controls, and a parent's branch summary under its own values in each cell (BranchSummaryCell). With a Tree and
+   tick boxes (the Planning page), ticking a row takes the rows under it too. *@
 @if (Tree is not null && _collapsed is null)
 {
     @* The collapsed parents are read from the browser before the first draw, so collapsed branches don't flash open. *@
@@ -83,8 +84,9 @@ else
                                 @if (entry?.IsContext != true && AccessPolicy.CanPlanTask(Actor, t))
                                 {
                                     var id = t.Id;
+                                    var label = entry?.HasChildren == true ? $"Select {t.Number} and the rows under it" : $"Select {t.Number}";
                                     <MudCheckBox T="bool" Value="Selected.Contains(id)" ValueChanged="v => ToggleAsync(id, v)" Size="Size.Small" Dense="true"
-                                                 aria-label="@($"Select {t.Number}")" />
+                                                 aria-label="@label" title="@(entry?.HasChildren == true ? label : null)" />
                                 }
                             </td>
                         }
@@ -122,6 +124,10 @@ else
                                     {
                                         <span class="orbit-branch-count" title="Subtasks in its branch">(@summary.SubtaskCount)</span>
                                     }
+                                    @if (TicksHidden(entry) is int ticks and > 0)
+                                    {
+                                        <span class="orbit-branch-count" title="Ticked rows in its collapsed branch">@ticks ticked</span>
+                                    }
                                     @if (t.Type != TaskType.Task)
                                     {
                                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="TaskLook.Type(t.Type)" Class="@TaskLook.TypeClass(t.Type)" title="Type">@t.Type</MudChip>
@@ -140,7 +146,7 @@ else
                                                  Color="@(carried >= DayPlanRules.RepeatedCarryOvers ? Color.Error : Color.Default)"
                                                  title="@($"Carried over to a later day's plan {carried} time{(carried == 1 ? "" : "s")}")">Carried over @(carried)&times;</MudChip>
                                     }
-                                    @if (t.ParentTask is not null && Tree is null)
+                                    @if (t.ParentTask is not null && (entry is null || entry.Depth == 0))
                                     {
                                         <div class="orbit-sub" title="Subtask of @t.ParentTask.Title">in: @Ui.Truncate(t.ParentTask.Title, 60)</div>
                                     }
@@ -252,7 +258,12 @@ else
                         </td>
                         @if (RowActions is not null)
                         {
-                            <td class="text-right text-nowrap">@RowActions(t)</td>
+                            <td class="text-right text-nowrap">
+                                @if (entry?.IsContext != true)
+                                {
+                                    @RowActions(t)
+                                }
+                            </td>
                         }
                     </tr>
                 }
@@ -269,6 +280,7 @@ else
     /// <summary>
     /// The rows as a tree (§6.15, decision 145), in display order: each subtask under its parent, indented, with a collapse toggle,
     /// greyed context rows without controls, and the branch summary under a parent's own values. Takes the place of <see cref="Tasks"/>.
+    /// A row at the top level whose parent isn't in the tree keeps its <i>in:</i> line (the Planning page never lists a closed parent).
     /// </summary>
     [Parameter] public IReadOnlyList<TaskTreeEntry>? Tree { get; set; }
     [Parameter, EditorRequired] public Actor Actor { get; set; } = null!;
@@ -313,10 +325,13 @@ else
     [Parameter] public Func<TaskItem, string?>? RowClass { get; set; }
     /// <summary>The Sprint cell's content in place of the sprint control or link (with <see cref="ShowSprint"/>).</summary>
     [Parameter] public RenderFragment<TaskItem>? SprintCell { get; set; }
-    /// <summary>A last column of buttons for each row.</summary>
+    /// <summary>A last column of buttons for each row, but a tree's context row.</summary>
     [Parameter] public RenderFragment<TaskItem>? RowActions { get; set; }
 
-    /// <summary>A checkbox on each row the actor may plan, collected in <see cref="Selected"/>.</summary>
+    /// <summary>
+    /// A checkbox on each row the actor may plan, collected in <see cref="Selected"/>. In a <see cref="Tree"/> a context row has none,
+    /// ticking a row takes the rows under it too (TREE-021), and Select all takes the rows hidden under a collapsed parent (TREE-022).
+    /// </summary>
     [Parameter] public bool Selectable { get; set; }
     [Parameter] public HashSet<Guid> Selected { get; set; } = [];
     [Parameter] public EventCallback SelectionChanged { get; set; }
@@ -421,7 +436,15 @@ else
         await TreeMemory.SetAsync(ids, collapse);
     }
 
-    private List<Guid> Selectables => _rows.Select(r => r.Task).Where(t => AccessPolicy.CanPlanTask(Actor, t)).Select(t => t.Id).ToList();
+    private bool CanTick(TaskItem t) => AccessPolicy.CanPlanTask(Actor, t);
+
+    private IReadOnlyList<Guid> Selectables => Tree is not null ? TaskTreeRules.Tickable(Tree, CanTick) : Tasks.Where(CanTick).Select(t => t.Id).ToList();
+
+    /// <summary>How many ticked rows a collapsed parent hides (TREE-023), so a move never takes a row nothing on screen says is ticked.</summary>
+    private int TicksHidden(TaskTreeEntry? entry) =>
+        Selectable && Tree is not null && entry is not null && Collapsible(entry) && IsCollapsed(entry)
+            ? TaskTreeRules.HiddenTicks(Tree, entry.Task.Id, Selected)
+            : 0;
 
     private bool? AllSelected
     {
@@ -442,8 +465,9 @@ else
 
     private async Task ToggleAsync(Guid id, bool selected)
     {
-        if (selected) Selected.Add(id);
-        else Selected.Remove(id);
+        IReadOnlyList<Guid> ids = Tree is not null ? TaskTreeRules.TickTargets(Tree, id, CanTick) : [id];
+        if (selected) Selected.UnionWith(ids);
+        else Selected.ExceptWith(ids);
         await SelectionChanged.InvokeAsync();
     }
 

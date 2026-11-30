@@ -1,7 +1,7 @@
 @page "/Sprints/Planning"
 @inherits OrbitListPage
 @attribute [RequirePermission(Permission.TasksPlan)]
-@* The Planning page (spec §6.3, decisions 140 and 141), for sprint planning meetings. It is reached from the Sprints page and a
+@* The Planning page (spec §6.3, decisions 140, 141 and 153), for sprint planning meetings. It is reached from the Sprints page and a
    sprint's page, not the menu, and needs tasks.plan. OrbitRouteView checks that door on arriving, not on every filter change, so
    the open panels and the ticks survive the filters. The services apply tasks.view to what is listed and tasks.plan to every move,
    and a row the viewer may not plan has no tick box or button.
@@ -9,7 +9,9 @@
    being planned, another sprint, the Backlog or Not Planned. Standalone tasks are shown only on the Backlog or in a sprint
    (SprintPlanningRules.Shown). A panel's rows are the shared TaskTable with the estimate and assignee controls, a chip for where
    the task sits, and a button that plans it into the sprint chosen at the top, moves it there, or takes it back to the Backlog;
-   ticked rows move together. The totals and the panels' counts follow the filters; each person's load is all their work in the
+   ticked rows move together. The rows are a tree, as on the Tasks list (§6.15): each subtask under its parent, in the panel's own order,
+   a match's unlisted open ancestors greyed, a parent's branch summary (closed subtasks included, though never listed), and a tick on a
+   parent taking the rows under it. The totals and the panels' counts follow the filters; each person's load is all their work in the
    sprint the viewer may see, whatever the filters. Every change reloads the plan, keeping the open panels open. The filters live
    in the address and are remembered for the browser session (OrbitListPage). The sprint is in the address too but isn't
    remembered, so the page opens on the next sprint unless a link names one. *@
@@ -131,8 +133,8 @@ else
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Moving" OnClick="BacklogSelectedAsync">Back to Backlog (@_selected.Count)</MudButton>
                     <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="_selected.Clear">Clear</MudButton>
                 }
-                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ExpandAll" Disabled="plan.Groups.Count == 0">Expand all</MudButton>
-                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="_expanded.Clear" Disabled="_expanded.Count == 0">Collapse all</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ExpandAll" Disabled="plan.Groups.Count == 0">Expand projects</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="_expanded.Clear" Disabled="_expanded.Count == 0">Collapse projects</MudButton>
             </span>
         </MudPaper>
 
@@ -231,7 +233,7 @@ else
                             </div>
                         </TitleContent>
                         <ChildContent>
-                            <TaskTable Tasks="g.Tasks" Actor="_actor" Today="plan.Today" Edits="PlanningEdits" QuickEditAssignees="_candidates"
+                            <TaskTable Tree="g.Rows" Actor="_actor" Today="plan.Today" Edits="PlanningEdits" QuickEditAssignees="_candidates"
                                        ShowProject="false" ShowDepartment="PlanningLook.ShowsDepartment(g, _actor)" ShowSprint="true" ShowEstimate="true"
                                        Logged="plan.LoggedMinutes" NewTab="true" Class="orbit-plan-tasks" RowClass="t => PlanningLook.RowClass(t, target)"
                                        Selectable="true" Selected="_selected" SelectionChanged="StateHasChanged" Waiting="_waiting" Changed="ReloadAsync">
@@ -331,7 +333,7 @@ else
                 Search = Search
             });
             var tasks = plan.Groups.SelectMany(g => g.Tasks).ToList();
-            _waiting = await s.Get<TaskStructureService>().GetWaitingAsync(tasks);
+            _waiting = await s.Get<TaskStructureService>().GetWaitingAsync(plan.Groups.SelectMany(g => g.Rows).Select(r => r.Task));
             if (!_listsLoaded)
             {
                 _candidates = await users.GetQuickEditCandidatesAsync();
