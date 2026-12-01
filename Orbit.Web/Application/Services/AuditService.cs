@@ -51,6 +51,13 @@ public sealed class AuditService(ApplicationDbContext db, IActorProvider actors)
             q = q.Where(a => a.EntityType == filter.EntityType);
         if (filter.EntityId is Guid entityId)
             q = q.Where(a => a.EntityId == entityId);
+        if (filter.ActorId is Guid actorId)
+            q = q.Where(a => a.ActorId == actorId);
+        if (!string.IsNullOrWhiteSpace(filter.Action))
+        {
+            var action = filter.Action.Trim();
+            q = q.Where(a => a.Action == action);
+        }
 
         var page = Math.Max(1, filter.Page);
         var pageSize = Math.Clamp(filter.PageSize, 1, 500);
@@ -58,6 +65,33 @@ public sealed class AuditService(ApplicationDbContext db, IActorProvider actors)
         var items = await q.OrderByDescending(a => a.Timestamp)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new PagedResult<AuditLog>(items, page, pageSize, total);
+    }
+
+    /// <summary>
+    /// What the Activity Log's Actor and Action filters offer (§6.5): who acted and what was done in the window, within the caller's
+    /// audit.view scope and whatever the other filters, so they give away no name the log doesn't. Someone chosen who did nothing in
+    /// the window keeps their name, from their latest entry the caller may see - the one read beyond the window, and not needed for
+    /// the caller, whom the filter offers as Me.
+    /// </summary>
+    public async Task<AuditChoices> ChoicesAsync(DateTime from, DateTime to, Guid? chosenActorId = null, CancellationToken ct = default)
+    {
+        var actor = await actors.GetAsync(ct);
+        var visible = Scoping.Audit(db.AuditLogs.AsNoTracking(), actor);
+        var window = visible.Where(a => a.Timestamp >= from && a.Timestamp <= to);
+
+        var names = await window.GroupBy(a => new { a.ActorId, a.ActorName })
+            .Select(g => new AuditActorName(g.Key.ActorId, g.Key.ActorName, g.Max(a => a.Timestamp)))
+            .ToListAsync(ct);
+        if (chosenActorId is Guid chosen && chosen != actor.UserId && names.All(n => n.ActorId != chosen))
+        {
+            var latest = await visible.Where(a => a.ActorId == chosen).OrderByDescending(a => a.Timestamp)
+                .Select(a => new AuditActorName(a.ActorId, a.ActorName, a.Timestamp))
+                .FirstOrDefaultAsync(ct);
+            if (latest is not null) names.Add(latest);
+        }
+
+        var actions = await window.Select(a => a.Action).Distinct().ToListAsync(ct);
+        return new AuditChoices(ActivityLogRules.Actors(names), actions);
     }
 
     /// <summary>A task, project or asset the actor may see: its activity comes with it, whatever their audit.view scope.</summary>

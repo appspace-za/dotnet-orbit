@@ -3,10 +3,11 @@
 @inherits OrbitComponentBase
 @using System.Globalization
 @* Admin > Activity Log (spec §6.5): every audited write within the viewer's audit.view reach, newest first, 100 a page; at Department
-   scope the department's own, and at All a Department filter too. The filters and the page are in the address under the Razor
-   page's keys (From, To, EntityType, DepartmentId, PageNumber), so links and bookmarks keep working, and a change applies at once;
-   they aren't remembered. From and To are UTC in the address, as the Razor page read them, and shown in the server's local time like
-   every time on the page; without them the window is the last seven days. The pager keeps the window it was shown, as the Razor
+   scope the department's own, and at All a Department filter too. Actor and Action (decision 155) offer who acted and what was done
+   in the window shown (AuditService.ChoicesAsync). The filters and the page are in the address under the Razor page's keys (From, To,
+   EntityType, DepartmentId, PageNumber) and the newer ActorId and Action, so links and bookmarks keep working, and a change applies at
+   once; they aren't remembered. From and To are UTC in the address, as the Razor page read them, and shown in the server's local time
+   like every time on the page; without them the window is the last seven days. The pager keeps the window it was shown, as the Razor
    page's links did. *@
 
 <PageTitle>Activity log - Orbit</PageTitle>
@@ -35,6 +36,9 @@ else
                           ShrinkLabel="true" DebounceInterval="800" Variant="Variant.Outlined" Margin="Margin.Dense" Class="orbit-filter" />
             <MudTextField T="string" Value="@LocalInput(_to)" ValueChanged="v => GoTime(nameof(To), v)" Label="To" InputType="InputType.DateTimeLocal"
                           ShrinkLabel="true" DebounceInterval="800" Variant="Variant.Outlined" Margin="Margin.Dense" Class="orbit-filter" />
+            <FilterSelect Label="Actor" Value="@(FilterChoice.Id(ActorId)?.ToString())" ValueChanged="v => Go(nameof(ActorId), v)" Special="_actorSpecial"
+                          Options="_actors" Title="Who or what made the entry - Me for your own" />
+            <FilterSelect Label="Action" Value="@ActionChoice?.Trim()" ValueChanged="v => Go(ActionKey, v)" Options="_actions" />
             <FilterSelect Label="Entity" Value="@EntityType" ValueChanged="v => Go(nameof(EntityType), v)" Options="EntityOptions" />
             @if (_canFilterDepartments)
             {
@@ -127,26 +131,25 @@ else
     /// <summary>What a datetime-local box holds: the server's local time, to the minute (or the second).</summary>
     private static readonly string[] LocalFormats = ["yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss"];
 
-    /// <summary>The entity types the Entity filter offers, as the Razor page did.</summary>
-    private static readonly string[] EntityTypes =
-    [
-        AuditEntity.Task, AuditEntity.Project, AuditEntity.Sprint, AuditEntity.RecurringTaskDefinition, AuditEntity.Department, AuditEntity.User,
-        AuditEntity.Role, AuditEntity.ApiKey, AuditEntity.Request, AuditEntity.RequestFlow, AuditEntity.RequestCategory, AuditEntity.RequestAction,
-        AuditEntity.NagiosInstance, AuditEntity.Message
-    ];
+    /// <summary>The Action filter's key in the address.</summary>
+    private const string ActionKey = "Action";
 
-    private static readonly IReadOnlyList<(string Value, string Text)> EntityOptions = [("", "All"), .. EntityTypes.Select(t => (t, t))];
+    private static readonly IReadOnlyList<(string Value, string Text)> EntityOptions = [("", "All"), .. AuditEntity.All.Select(t => (t, t))];
 
     /// <summary>The window's start, UTC; the default is seven days before To.</summary>
     [SupplyParameterFromQuery] public string? From { get; set; }
     /// <summary>The window's end, UTC; the default is now.</summary>
     [SupplyParameterFromQuery] public string? To { get; set; }
+    [SupplyParameterFromQuery] public string? ActorId { get; set; }
+    [SupplyParameterFromQuery(Name = ActionKey)] public string? ActionChoice { get; set; }
     [SupplyParameterFromQuery] public string? EntityType { get; set; }
     [SupplyParameterFromQuery] public string? DepartmentId { get; set; }
     [SupplyParameterFromQuery] public string? PageNumber { get; set; }
 
     private PagedResult<AuditLog>? _result;
-    private IReadOnlyList<(string Value, string Text)> _departments = [];
+    private IReadOnlyList<(string Value, string Text)> _departments = [], _actors = [], _actions = [];
+    /// <summary>The Actor filter's special entries, kept at the top while typing: All and, when signed in, Me.</summary>
+    private IReadOnlyList<(string Value, string Text)> _actorSpecial = [("", "All")];
     /// <summary>audit.view for every department offers the department filter; at Department scope the log is the viewer's own department's.</summary>
     private bool _canFilterDepartments;
     /// <summary>The window shown, UTC.</summary>
@@ -158,18 +161,26 @@ else
         var canFilterDepartments = actor.CanAnywhere(Permission.AuditView);
         var to = ParseUtc(To) ?? DateTime.UtcNow;
         var from = ParseUtc(From) ?? to.AddDays(-7);
-        var result = await s.Get<AuditService>().ListAsync(new AuditFilter
+        var audit = s.Get<AuditService>();
+        var actorId = FilterChoice.Id(ActorId);
+        var result = await audit.ListAsync(new AuditFilter
         {
             From = from,
             To = to,
+            ActorId = actorId,
+            Action = ActionChoice,
             EntityType = EntityType,
             DepartmentId = canFilterDepartments ? FilterChoice.Id(DepartmentId) : null,
             Page = int.TryParse(PageNumber, out var page) && page > 0 ? page : 1,
             PageSize = PerPage
         });
+        var choices = await audit.ChoicesAsync(from, to, actorId);
         _departments = canFilterDepartments
             ? [("", "All"), .. (await s.Get<DepartmentService>().ListAsync(true)).Select(d => (d.Id.ToString(), d.Name))]
             : [];
+        _actorSpecial = actor.UserId is Guid me ? [("", "All"), (me.ToString(), "Me")] : [("", "All")];
+        _actors = FilterChoice.PersonOptions(choices.Actors, actorId, actor.UserId);
+        _actions = ActivityLogRules.ActionOptions(choices.Actions, ActionChoice);
         _canFilterDepartments = canFilterDepartments;
         _from = from;
         _to = to;
@@ -213,12 +224,15 @@ else
     {
         var filters = new Dictionary<string, string?>
         {
-            [nameof(From)] = From, [nameof(To)] = To, [nameof(EntityType)] = EntityType, [nameof(DepartmentId)] = DepartmentId
+            [nameof(From)] = From, [nameof(To)] = To, [nameof(ActorId)] = ActorId, [ActionKey] = ActionChoice,
+            [nameof(EntityType)] = EntityType, [nameof(DepartmentId)] = DepartmentId
         };
         filters[key] = value;
         var query = new FilterQuery()
             .Add(nameof(From), filters[nameof(From)])
             .Add(nameof(To), filters[nameof(To)])
+            .Add(nameof(ActorId), FilterChoice.Id(filters[nameof(ActorId)]))
+            .Add(ActionKey, filters[ActionKey])
             .Add(nameof(EntityType), filters[nameof(EntityType)])
             .Add(nameof(DepartmentId), FilterChoice.Id(filters[nameof(DepartmentId)]));
         Nav.NavigateTo(Address(query));
@@ -228,6 +242,8 @@ else
     private string PageUrl(int page) => Address(new FilterQuery()
         .Add(nameof(From), ToAddress(_from))
         .Add(nameof(To), ToAddress(_to))
+        .Add(nameof(ActorId), FilterChoice.Id(ActorId))
+        .Add(ActionKey, ActionChoice)
         .Add(nameof(EntityType), EntityType)
         .Add(nameof(DepartmentId), _canFilterDepartments ? FilterChoice.Id(DepartmentId) : null)
         .Add(nameof(PageNumber), page));

@@ -17,7 +17,7 @@ public static class FilterChoice
     public static Guid? Id(string? value) => Guid.TryParse(value?.Trim(), out var id) ? id : null;
 
     /// <summary>
-    /// A person filter's options (the Projects list's Owner, the reports' people), in the order given. One chosen but not offered
+    /// A person filter's options (the Projects list's Owner, the Activity Log's Actor, the reports' people), in the order given. One chosen but not offered
     /// (from a pasted link) stays selected, as "Unknown". <paramref name="me"/> is the viewer, where the filter offers them as "Me"
     /// among its special entries: they are left out, and never "Unknown".
     /// </summary>
