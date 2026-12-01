@@ -230,6 +230,8 @@ filter picks *Overdue* (due before today) or *Due in 7 days* (today to seven day
 the list, so a saved link or a remembered filter doesn't freeze an old date; the dashboard's due figures open it.
 The Projects list filters by **Owner** too: *Me* first, then everyone else who owns a project you can see, a
 deactivated owner marked *(inactive)*. It is remembered for the browser session like the list's other filters.
+The Activity Log filters by **Actor** (*Me*, then the people, API keys and *System* that acted in the window shown) and
+**Action** (what was done in it), beside its window, Entity and Department.
 
 **Subtasks sit under their parent** on the Tasks list, a project's page and the sprint Planning page (spec §6.2, §6.3,
 §6.15), indented one step per level. ▸/▾ beside a parent collapses its branch, and the browser remembers it (per user) when you come back; *Expand all*

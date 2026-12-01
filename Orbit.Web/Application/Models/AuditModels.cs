@@ -27,6 +27,13 @@ public static class AuditEntity
     public const string NagiosInstance = "NagiosInstance";
     /// <summary>A message (spec §6.7): an email Orbit sends on an event. The emails themselves are not audited; the outbox keeps them.</summary>
     public const string Message = "Message";
+
+    /// <summary>Every kind of entity that is audited, in the order the Activity Log's Entity filter offers them.</summary>
+    public static readonly IReadOnlyList<string> All =
+    [
+        Task, Project, Sprint, RecurringTaskDefinition, Department, User, Role, ApiKey, Agent, LdapSettings, WorkingCalendar,
+        Asset, AssetType, AssetLocation, Request, RequestFlow, RequestCategory, RequestAction, NagiosInstance, Message
+    ];
 }
 
 public static class AuditAction
@@ -98,7 +105,16 @@ public sealed class AuditFilter
     public DateTime? To { get; set; }
     public string? EntityType { get; set; }
     public Guid? EntityId { get; set; }
+    /// <summary>A user's id, an API key's, or Guid.Empty for the system.</summary>
+    public Guid? ActorId { get; set; }
+    public string? Action { get; set; }
     public Guid? DepartmentId { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 100;
 }
+
+/// <summary>A name an actor's entries carry, and when they last carried it: an entry keeps the name of the time (spec §5.1).</summary>
+public sealed record AuditActorName(Guid ActorId, string Name, DateTime Last);
+
+/// <summary>What the Activity Log's Actor and Action filters offer: who acted and what was done in the window shown (spec §6.5).</summary>
+public sealed record AuditChoices(IReadOnlyList<ReportPerson> Actors, IReadOnlyList<string> Actions);
